@@ -1,0 +1,11 @@
+# Configurazione locale (IP della VPS) e file generati
+bridge.env
+build/
+
+# Difensivo: segreti e stato che non devono mai finire nel repo
+node_modules/
+*.key
+*.pem
+.credentials.json
+caps.json
+*.local

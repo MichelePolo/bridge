@@ -1,0 +1,131 @@
+#cloud-config
+# bridge — exit node WireGuard per Claude Code (e in futuro ChatGPT/Codex).
+#
+# TEMPLATE: non incollarlo così com'è nel provider. Genera la versione finale con
+#   scripts/render-cloud-init.sh   ->   build/cloud-init.yaml
+# Contiene solo chiavi PUBBLICHE: la chiave privata del server nasce sulla VPS.
+#
+# Rete del tunnel:  10.66.0.0/24  e  fd66:66::/64
+#   server = .1 / ::1      client Windows = .2 / ::2
+
+package_update: true
+package_upgrade: true
+packages:
+  - wireguard
+  - nftables
+  - unbound
+  - unattended-upgrades
+
+users:
+  - name: bridge
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - "__SSH_PUBLIC_KEY__"
+
+ssh_pwauth: false
+disable_root: true
+
+write_files:
+  # --- SSH: solo chiavi, niente root -------------------------------------------
+  - path: /etc/ssh/sshd_config.d/10-bridge.conf
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      X11Forwarding no
+
+  # --- Routing: la VPS inoltra il traffico del tunnel verso Internet ------------
+  - path: /etc/sysctl.d/90-bridge.conf
+    content: |
+      net.ipv4.ip_forward = 1
+      net.ipv6.conf.all.forwarding = 1
+
+  # --- Firewall + NAT -----------------------------------------------------------
+  # defer: scritto DOPO l'installazione dei pacchetti, così dpkg non lo sovrascrive.
+  - path: /etc/nftables.conf
+    defer: true
+    content: |
+      #!/usr/sbin/nft -f
+      flush ruleset
+
+      table inet filter {
+        chain input {
+          type filter hook input priority filter; policy drop;
+          ct state established,related accept
+          ct state invalid drop
+          iif "lo" accept
+          meta l4proto { icmp, ipv6-icmp } accept
+          tcp dport 22 accept
+          udp dport __WG_PORT__ accept
+          # DNS (unbound) raggiungibile solo dall'interno del tunnel
+          iifname "wg0" meta l4proto { tcp, udp } th dport 53 accept
+        }
+
+        chain forward {
+          type filter hook forward priority filter; policy drop;
+          # Evita i "buchi neri" di MTU: adatta l'MSS al MTU del tunnel
+          tcp flags syn tcp option maxseg size set rt mtu
+          ct state established,related accept
+          iifname "wg0" oifname != "wg0" accept
+        }
+      }
+
+      table inet nat {
+        chain postrouting {
+          type nat hook postrouting priority srcnat; policy accept;
+          # "oifname != wg0" invece del nome della scheda: eth0, ens3, enp1s0...
+          # cambia da provider a provider, così il file funziona ovunque.
+          ip saddr 10.66.0.0/24 oifname != "wg0" masquerade
+          ip6 saddr fd66:66::/64 oifname != "wg0" masquerade
+        }
+      }
+
+  # --- WireGuard ----------------------------------------------------------------
+  # Niente PrivateKey qui dentro: la carica PostUp dal file generato sulla VPS.
+  - path: /etc/wireguard/wg0.conf
+    defer: true
+    permissions: "0600"
+    content: |
+      [Interface]
+      Address = 10.66.0.1/24, fd66:66::1/64
+      ListenPort = __WG_PORT__
+      PostUp = wg set %i private-key /etc/wireguard/server.key
+
+      [Peer]
+      # PC Windows
+      PublicKey = __CLIENT_PUBLIC_KEY__
+      AllowedIPs = 10.66.0.2/32, fd66:66::2/128
+
+  # --- DNS privato per i client del tunnel ---------------------------------------
+  - path: /etc/unbound/unbound.conf.d/bridge.conf
+    defer: true
+    content: |
+      server:
+          interface: 10.66.0.1
+          interface: fd66:66::1
+          # wg0 potrebbe non esistere ancora quando unbound parte al boot
+          ip-freebind: yes
+          access-control: 10.66.0.0/24 allow
+          access-control: fd66:66::/64 allow
+          hide-identity: yes
+          hide-version: yes
+          qname-minimisation: yes
+          prefetch: yes
+
+  # --- Aggiornamenti di sicurezza con riavvio notturno se serve ------------------
+  - path: /etc/apt/apt.conf.d/52bridge-reboot
+    defer: true
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+
+runcmd:
+  - [sh, -c, "umask 077 && mkdir -p /etc/wireguard && chmod 700 /etc/wireguard"]
+  - [sh, -c, "umask 077 && { test -s /etc/wireguard/server.key || wg genkey > /etc/wireguard/server.key; } && wg pubkey < /etc/wireguard/server.key > /etc/wireguard/server.pub"]
+  - [sysctl, --system]
+  - [systemctl, enable, --now, nftables]
+  - [systemctl, enable, --now, wg-quick@wg0]
+  - [systemctl, restart, unbound]

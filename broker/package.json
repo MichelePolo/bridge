@@ -1,0 +1,13 @@
+{
+  "name": "bridge-broker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reverse proxy personale che custodisce l'OAuth Max e lo presta al client via token-capability",
+  "bin": { "bridge-broker": "src/index.mjs" },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" }
+}
