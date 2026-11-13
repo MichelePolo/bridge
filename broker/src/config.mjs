@@ -24,9 +24,11 @@ export const config = {
 
   tokenSkewMs: int(env.BRIDGE_TOKEN_SKEW_MS, 60_000),
 
-  // Da riempire in bring-up (vedi DESIGN): senza questi, forceRefresh() fallisce apposta.
-  oauthTokenUrl: env.BRIDGE_OAUTH_TOKEN_URL ?? null,
-  oauthClientId: env.BRIDGE_OAUTH_CLIENT_ID ?? null,
+  // Costanti pubbliche del client Claude Code (confermate 2026-11-13, estratte dal
+  // binario ufficiale e verificate contro l'endpoint). Override via env se cambiano.
+  // Uso di || così una env vuota ricade sul default invece di rompere il refresh.
+  oauthTokenUrl: env.BRIDGE_OAUTH_TOKEN_URL || 'https://platform.claude.com/v1/oauth/token',
+  oauthClientId: env.BRIDGE_OAUTH_CLIENT_ID || '9d1c250a-e61b-44d9-88ed-5944d1962f5e',
 
   headerOverrides: parseJsonEnv(env.BRIDGE_HEADER_OVERRIDES, 'BRIDGE_HEADER_OVERRIDES'),
 

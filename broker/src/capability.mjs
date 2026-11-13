@@ -15,12 +15,24 @@ export const ROLES = {
 
 const pathOnly = (url) => { const i = url.indexOf('?'); return i === -1 ? url : url.slice(0, i); };
 
+// Rifiuta path non canonici: aprirebbero un differenziale tra il nostro match e la
+// normalizzazione del server a monte (es. /v1/messages/count_tokens/../ che a monte
+// diventa /v1/messages → un CAP readonly raggiungerebbe l'endpoint caro). Il traffico
+// vero di Claude Code non usa mai questi path.
+function suspiciousPath(url) {
+  const p = pathOnly(url);
+  if (!p.startsWith('/')) return true; // non origin-form
+  if (p.includes('\\') || p.includes('//')) return true;
+  if (/%2e|%2f|%5c/i.test(p)) return true; // ., /, \ codificati
+  return p.split('/').some((seg) => seg === '.' || seg === '..');
+}
+
 function scopeAllows(role, method, url) {
   const rules = ROLES[role];
   if (rules === undefined) return false; // ruolo sconosciuto → fail closed
   if (rules === null) return true; // full
   const p = pathOnly(url);
-  return rules.some((r) => r.method === method && (p === r.path || p.startsWith(r.path + '/')));
+  return rules.some((r) => r.method === method && p === r.path); // match esatto, non per prefisso
 }
 
 /**
@@ -43,6 +55,10 @@ export function authorizeCapability(presented, { registry, method, path, now = D
       return { ok: false, status: 500, reason: `expiresAt non valido nel registro per "${label}"`, label };
     }
     if (now >= exp) return { ok: false, status: 403, reason: 'capability scaduta', label };
+  }
+
+  if (suspiciousPath(path)) {
+    return { ok: false, status: 400, reason: 'path non canonico', label };
   }
 
   const role = entry.scope ?? 'full';

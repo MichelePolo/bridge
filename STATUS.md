@@ -14,11 +14,14 @@ token-capability. Dettagli: [`broker/DESIGN.md`](broker/DESIGN.md).
 | Login Max | fatto sulla VPS (credenziali in `/home/bridge/.claude/.credentials.json`) |
 | CAP attivo | `laptop-windows` (scope full, scade 2027-02-11) |
 | Prova reale | `claude -p` via broker → risposta OK |
-| Refresh token | ⏳ in configurazione (vedi "Da completare") |
+| Refresh token | ✓ automatico (`platform.claude.com/v1/oauth/token`, client `9d1c250a…`, JSON) |
 
 Accesso VPS: `ssh bridge@80.211.58.213` (solo chiave; root e password disattivati).
 
 ## Lunedì — configurare il PC Windows
+
+**Guida dettagliata e completa: [`WINDOWS-LUNEDI.md`](WINDOWS-LUNEDI.md)** (installazioni,
+configurazione, script, troubleshooting, tunnel). In sintesi:
 
 1. **Installa Claude Code** (se non c'è):
    ```powershell
@@ -50,10 +53,11 @@ sudo systemctl restart bridge-broker                        # riavvio
 ```
 Aggiornare il codice dal PsC Linux: `broker/deploy/deploy-broker.sh bridge@80.211.58.213`.
 
-## Da completare
+## Note
 
-- **Refresh OAuth durevole**: endpoint `https://platform.claude.com/v1/oauth/token`
-  (JSON). `client_id` da confermare tra `9d1c250a-…` e `59637612-…`. Finché non è
-  attivo, alla scadenza dell'access token serve rifare `claude` → `/login` sulla VPS.
+- **Refresh OAuth**: attivo e automatico. Endpoint `platform.claude.com/v1/oauth/token`,
+  client `9d1c250a-e61b-44d9-88ed-5944d1962f5e`, corpo JSON. Costanti pubbliche del
+  client Claude Code (anche default in `broker/src/config.mjs`). Il broker rinnova da
+  solo alla scadenza dell'access token (~ogni 7h) e ri-persiste i token ruotati.
 - **Tunnel WireGuard** (`server/`, `scripts/`, `windows/`): strada alternativa,
-  non necessaria con il broker.
+  non necessaria con il broker; la VPS attuale non ha il server WireGuard.

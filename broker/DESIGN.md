@@ -57,18 +57,16 @@ Fonte di verità: il file che `claude` scrive sulla VPS dopo il `/login`, blocco
   `0600`), preservando il resto (`mcpOAuth`).
 - Rinnovo **single-flight**: una sola richiesta in volo, le altre aspettano.
 
-### Da risolvere in bring-up (non lo invento)
+### Bring-up risolto (2026-11-13)
 
-Due valori vanno presi dal flusso reale, non indovinati:
+Valori confermati (estratti dal binario ufficiale e verificati contro l'endpoint),
+ora default in `config.mjs`:
 
-- `OAUTH_TOKEN_URL` — l'endpoint token di Anthropic.
-- `OAUTH_CLIENT_ID` — il client id usato da Claude Code.
-
-Finché non li imposti, `forceRefresh()` fallisce con errore esplicito: la catena
-chiamata→401→refresh lo rende evidente. Si scoprono osservando il login reale
-(`ANTHROPIC_LOG=debug`) sulla VPS. Anche i nomi dei campi nella risposta di refresh
-(`access_token` / `expires_in` …) vanno confermati lì: nel codice sono isolati in un
-solo punto (`mapRefreshResponse`).
+- `OAUTH_TOKEN_URL` = `https://platform.claude.com/v1/oauth/token`
+- `OAUTH_CLIENT_ID` = `9d1c250a-e61b-44d9-88ed-5944d1962f5e`
+- corpo della richiesta: **JSON** (`{grant_type, refresh_token, client_id}`)
+- risposta: `access_token`, `refresh_token`, `expires_in` (+ extra ignorati) →
+  parsing isolato in `mapRefreshResponse`.
 
 ### Header a monte
 

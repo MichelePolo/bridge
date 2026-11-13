@@ -130,6 +130,18 @@ test('scope readonly: nega POST /v1/messages, consente count_tokens', async () =
   } finally { h.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
+test('path non canonico → 400, niente upstream (no bypass dello scope)', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'broker-'));
+  const reg = memRegistry({ [hashCap('cap_FULL')]: { label: 'laptop', scope: 'full' } });
+  const h = await harness(dir, { creds: FRESH(), registry: reg });
+  try {
+    for (const bad of ['/v1/messages/count_tokens/../', '/v1/%2e%2e/messages', '//v1/messages']) {
+      assert.equal((await call(h.port, { token: 'cap_FULL', pathname: bad })).status, 400, `atteso 400 per ${bad}`);
+    }
+    assert.equal(h.up.seen.auths.length, 0, 'nessun path sospetto deve raggiungere l’upstream');
+  } finally { h.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
 test('full: scambio auth, refresh proattivo, streaming; il CAP non trapela', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'broker-'));
   const reg = memRegistry({ [hashCap('cap_FULL')]: { label: 'laptop', scope: 'full' } });

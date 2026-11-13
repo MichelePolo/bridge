@@ -97,9 +97,10 @@ BRIDGE_HOST=127.0.0.1
 BRIDGE_PORT=8787
 BRIDGE_CREDENTIALS_PATH=/home/bridge/.claude/.credentials.json
 BRIDGE_CAP_REGISTRY=/home/bridge/.bridge/caps.json
-# bring-up (compilare DOPO aver osservato il /login reale — vedi DEPLOY-ARUBA.md):
-BRIDGE_OAUTH_TOKEN_URL=
-BRIDGE_OAUTH_CLIENT_ID=
+# Refresh OAuth (costanti pubbliche del client Claude Code, confermate 2026-11-13).
+# Sono anche i default in config.mjs; qui espliciti per chiarezza.
+BRIDGE_OAUTH_TOKEN_URL=https://platform.claude.com/v1/oauth/token
+BRIDGE_OAUTH_CLIENT_ID=9d1c250a-e61b-44d9-88ed-5944d1962f5e
 EOF
 chown bridge:bridge /etc/bridge-broker.env
 chmod 640 /etc/bridge-broker.env

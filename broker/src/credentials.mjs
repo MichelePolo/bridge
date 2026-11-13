@@ -51,10 +51,11 @@ export class Credentials {
         '(vedi DESIGN.md → bring-up)',
       );
     }
+    // platform.claude.com/v1/oauth/token vuole JSON (confermato 2026-11-13).
     const res = await fetch(this.#tokenUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
         grant_type: 'refresh_token',
         refresh_token: this.#oauth.refreshToken,
         client_id: this.#clientId,
