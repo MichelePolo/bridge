@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm, utimes } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Credentials } from '../src/credentials.mjs';
@@ -28,12 +28,14 @@ function fakeUpstream() {
   return { srv, seen };
 }
 
-function fakeOAuth() {
+function fakeOAuth({ omitExpiresIn = false } = {}) {
   let calls = 0;
   const srv = http.createServer((req, res) => {
     calls++;
+    const body = { access_token: 'NEW', refresh_token: 'R2' };
+    if (!omitExpiresIn) body.expires_in = 3600;
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ access_token: 'NEW', refresh_token: 'R2', expires_in: 3600 }));
+    res.end(JSON.stringify(body));
   });
   return { srv, calls: () => calls };
 }
@@ -50,6 +52,7 @@ async function writeCreds(dir, { accessToken, expiresAt }) {
 function cfg(credentialsPath, upPort, oaPort) {
   return {
     headerOverrides: {},
+    maxBodyBytes: 32 * 1024 * 1024,
     upstream: { protocol: 'http', host: '127.0.0.1', port: upPort },
     credentialsPath,
     tokenSkewMs: 60_000,
@@ -75,11 +78,12 @@ function call(port, { method = 'POST', pathname = '/v1/messages', token, body = 
 }
 
 // Helper: avvia un broker completo e restituisce tutto il necessario per il teardown.
-async function harness(dir, { creds, registry }) {
-  const up = fakeUpstream(); const oa = fakeOAuth();
+async function harness(dir, { creds, registry, configTweak, oauthOpts }) {
+  const up = fakeUpstream(); const oa = fakeOAuth(oauthOpts);
   const [upPort, oaPort] = [await listen(up.srv), await listen(oa.srv)];
   const credsPath = await writeCreds(dir, creds);
   const config = cfg(credsPath, upPort, oaPort);
+  if (configTweak) configTweak(config);
   const credentials = await new Credentials(config).load();
   const broker = createBroker({ config, credentials, registry });
   const port = await listen(broker);
@@ -191,4 +195,82 @@ test('Registry da file: carica, e file assente → mappa vuota', async () => {
   await rm(p);
   assert.deepEqual(new Registry(p).current(), {});
   await rm(dir, { recursive: true, force: true });
+});
+
+test('client si disconnette → richiesta a monte annullata (niente spreco di quota)', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'broker-'));
+  const reg = memRegistry({ [hashCap('cap_FULL')]: { label: 'laptop', scope: 'full' } });
+  // upstream che inizia a streammare e NON chiude; segnala com'è caduta la connessione.
+  let signalClosed;
+  const upstreamClosed = new Promise((r) => { signalClosed = r; });
+  const up = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('data: start\n\n');
+    res.on('close', () => signalClosed(res.writableFinished)); // true solo se finita normalmente
+  });
+  const oa = fakeOAuth();
+  const [upPort, oaPort] = [await listen(up), await listen(oa.srv)];
+  const credsPath = await writeCreds(dir, FRESH());
+  const config = cfg(credsPath, upPort, oaPort);
+  const credentials = await new Credentials(config).load();
+  const broker = createBroker({ config, credentials, registry: reg });
+  const port = await listen(broker);
+  try {
+    await new Promise((resolve) => {
+      const r = http.request(
+        { host: '127.0.0.1', port, method: 'POST', path: '/v1/messages',
+          headers: { authorization: 'Bearer cap_FULL', 'content-type': 'application/json' } },
+        (res) => { res.once('data', () => { r.destroy(); resolve(); }); }, // ricevuto il primo chunk → abortisce
+      );
+      r.on('error', () => {});
+      r.end('{}');
+    });
+    const finishedNormally = await Promise.race([
+      upstreamClosed,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout: upstream non chiuso')), 3000)),
+    ]);
+    assert.equal(finishedNormally, false, 'la connessione a monte deve chiudersi NON finita (annullata)');
+  } finally { broker.close(); up.close(); oa.srv.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('body oltre il limite → 413, niente upstream', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'broker-'));
+  const reg = memRegistry({ [hashCap('cap_FULL')]: { label: 'laptop', scope: 'full' } });
+  const h = await harness(dir, { creds: FRESH(), registry: reg, configTweak: (c) => { c.maxBodyBytes = 50; } });
+  try {
+    const r = await call(h.port, { token: 'cap_FULL', body: 'x'.repeat(500) });
+    assert.equal(r.status, 413);
+    assert.equal(h.up.seen.auths.length, 0, 'il body troppo grande non raggiunge l’upstream');
+  } finally { h.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('refresh senza expires_in → token fresco per riserva, niente refresh ripetuto', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'broker-'));
+  const reg = memRegistry({ [hashCap('cap_FULL')]: { label: 'laptop', scope: 'full' } });
+  const h = await harness(dir, {
+    creds: { accessToken: 'OLD', expiresAt: Date.now() - 1 }, registry: reg, oauthOpts: { omitExpiresIn: true },
+  });
+  try {
+    assert.equal((await call(h.port, { token: 'cap_FULL' })).status, 200);
+    assert.equal((await call(h.port, { token: 'cap_FULL' })).status, 200);
+    assert.equal(h.oa.calls(), 1, 'un solo refresh: la riserva ha reso il token fresco');
+  } finally { h.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('rinnovo esterno del file → il broker lo rilegge, nessun refresh di rete', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'broker-'));
+  const reg = memRegistry({ [hashCap('cap_FULL')]: { label: 'laptop', scope: 'full' } });
+  const h = await harness(dir, { creds: { accessToken: 'OLD', expiresAt: Date.now() - 1 }, registry: reg });
+  try {
+    // un altro processo (es. `claude` sulla VPS) rinnova il file: token fresco + refresh ruotato.
+    await writeFile(h.credsPath, JSON.stringify({
+      altroBlocco: { preservami: true },
+      claudeAiOauth: { accessToken: 'NEW', refreshToken: 'RX', expiresAt: Date.now() + 9e8, refreshTokenExpiresAt: Date.now() + 9e9 },
+    }));
+    await utimes(h.credsPath, new Date(), new Date(Date.now() + 5000)); // garantisce mtime diverso
+    const r = await call(h.port, { token: 'cap_FULL' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(h.up.seen.auths, ['Bearer NEW'], 'ha usato il token riletto dal file');
+    assert.equal(h.oa.calls(), 0, 'nessun refresh di rete: ha adottato quello esterno');
+  } finally { h.close(); await rm(dir, { recursive: true, force: true }); }
 });

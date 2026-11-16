@@ -81,33 +81,56 @@ Con il dominio reale + Let's Encrypt **non** serve `NODE_EXTRA_CA_CERTS`.
 Dentro Claude Code, fai una domanda qualsiasi. Dovrebbe rispondere normalmente.
 > Se avevi già fatto un login locale senza broker: `/logout`, poi riprova.
 
-### 3e. (Comodo) Rendi le variabili permanenti
-Così non le reimposti ogni volta. **Attenzione: il CAP è un segreto**, resta nel
-registro utente del PC.
+### 3e. (Comodo) Non reimpostare il CAP ogni volta
+
+**Consigliato — CAP cifrato con DPAPI** (legato al tuo utente Windows, non in chiaro).
+Una volta sola, salvi il CAP in un file cifrato:
 ```powershell
+Read-Host "CAP" -AsSecureString | Export-Clixml $HOME\.bridge-cap.xml
 setx BRIDGE_URL "https://broker.womy.tech"
-setx BRIDGE_CAP "cap_...(il tuo)"
+setx BRIDGE_CAP_FILE "$HOME\.bridge-cap.xml"
 ```
-Da lì in poi ti basta, in una nuova finestra:
+Il wrapper legge il CAP dal file cifrato (`BRIDGE_CAP_FILE`) se `BRIDGE_CAP` non è
+impostato. Da lì in poi, in una nuova finestra:
 ```powershell
 cd ~\Documents\bridge
 .\broker\client\claude-via-broker.ps1
+```
+
+**Alternativa rapida ma meno sicura — `setx` in chiaro.** Comoda, ma salva il CAP in
+chiaro nel registro utente. Accettabile perché il CAP è revocabile, ma preferisci la
+via DPAPI sopra.
+```powershell
+setx BRIDGE_URL "https://broker.womy.tech"
+setx BRIDGE_CAP "cap_...(il tuo)"
 ```
 
 ---
 
 ## 4. Verifica che passi davvero dal broker
 
-Da un'altra finestra (o da Linux), guarda il log del broker sulla VPS mentre usi Claude:
+Da un'altra finestra (o da Linux), **segui** il log del broker mentre usi Claude:
 ```bash
-ssh bridge@80.211.58.213 'sudo systemctl status bridge-broker'
+ssh bridge@80.211.58.213 'journalctl -u bridge-broker -f'
 ```
-Dovresti vedere righe tipo:
+Dovresti vedere scorrere righe tipo:
 ```
 [broker] CAP "laptop-windows" POST /v1/messages -> 200
 ```
 Significa: la richiesta è arrivata al broker, che ha scambiato il CAP con l'OAuth e
 inoltrato ad Anthropic.
+
+> `journalctl` richiede che l'utente `bridge` sia nel gruppo `systemd-journal` (i
+> provisioning nuovi lo fanno già). Se risponde "no entries", abilitalo una volta da
+> **root** (console web Aruba): `usermod -aG systemd-journal bridge`, poi ri-accedi.
+> In alternativa, per un colpo d'occhio: `ssh bridge@… 'sudo systemctl status bridge-broker'`.
+
+> **Cosa passa dal broker (e cosa no).** Con `ANTHROPIC_BASE_URL` il broker inoltra
+> **solo le chiamate API** (`/v1/...`). Telemetria, error-reporting (sentry) e
+> auto-update di Claude Code uscirebbero *diritti* dal PC verso Anthropic — per questo
+> il wrapper imposta `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, così sulla rete
+> resta davvero solo il traffico verso `broker.womy.tech`. (Il tunnel WireGuard, se un
+> giorno lo userai, instrada *tutto* a livello di rete e rende la cosa automatica.)
 
 ---
 

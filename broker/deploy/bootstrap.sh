@@ -18,7 +18,8 @@ BRIDGE_DOMAIN="${BRIDGE_DOMAIN:-}"
 
 echo "==> utente di servizio 'bridge'"
 id bridge &>/dev/null || adduser --disabled-password --gecos "" bridge
-usermod -aG sudo bridge
+# sudo per gestire il servizio; systemd-journal per leggere i log con journalctl.
+usermod -aG sudo,systemd-journal bridge
 install -d -m 700 -o bridge -g bridge /home/bridge/.ssh
 printf '%s\n' "$SSH_PUBKEY" >/home/bridge/.ssh/authorized_keys
 chown bridge:bridge /home/bridge/.ssh/authorized_keys

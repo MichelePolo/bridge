@@ -1,5 +1,11 @@
 # bridge
 
+> **Due approcci, non confonderli.** Questo README descrive il **tunnel WireGuard**
+> (instrada *tutto* il traffico a livello di rete). Il progetto usa in produzione il
+> **broker** (cartella [`broker/`](broker/)): più leggero, ma inoltra **solo le chiamate
+> API** — con il wrapper che spegne la telemetria diretta (vedi `broker/README.md`).
+> Stato e guida: [`STATUS.md`](STATUS.md), [`WINDOWS-LUNEDI.md`](WINDOWS-LUNEDI.md).
+
 Tunnel WireGuard da un PC Windows a una VPS personale. Mentre il tunnel è acceso,
 **tutto** il traffico di Claude Code passa dalla VPS: chiamate al modello, login
 OAuth del piano Max (anche la parte nel browser), rinnovo del token e telemetria.

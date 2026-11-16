@@ -24,6 +24,9 @@ export const config = {
 
   tokenSkewMs: int(env.BRIDGE_TOKEN_SKEW_MS, 60_000),
 
+  // Tetto al body della richiesta (il body viene bufferizzato per il retry su 401).
+  maxBodyBytes: int(env.BRIDGE_MAX_BODY_BYTES, 32 * 1024 * 1024),
+
   // Costanti pubbliche del client Claude Code (confermate 2026-11-13, estratte dal
   // binario ufficiale e verificate contro l'endpoint). Override via env se cambiano.
   // Uso di || così una env vuota ricade sul default invece di rompere il refresh.

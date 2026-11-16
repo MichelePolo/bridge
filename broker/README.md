@@ -4,6 +4,12 @@ Reverse proxy personale che **custodisce l'OAuth del piano Max** e lo presta al 
 come token-capability revocabile. Il PC esegue `claude` invariato, puntato al broker;
 la credenziale Anthropic vive solo sulla VPS.
 
+> **Cosa passa dal broker.** Solo le chiamate API (`/v1/...`). Telemetria,
+> error-reporting (sentry) e auto-update di Claude Code uscirebbero *direttamente* dal
+> PC: il wrapper client imposta `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` per
+> spegnerli, così sulla rete resta solo il broker. Non è il tunnel WireGuard, che
+> invece instrada *tutto* a livello di rete.
+
 Contratto completo e confine di onestà: **[DESIGN.md](DESIGN.md)**.
 
 ## Com'è fatto

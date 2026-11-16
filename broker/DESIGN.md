@@ -56,6 +56,10 @@ Fonte di verità: il file che `claude` scrive sulla VPS dopo il `/login`, blocco
   (e, se ruota, nuovo refresh token). Riscrittura **atomica** del file (temp+rename,
   `0600`), preservando il resto (`mcpOAuth`).
 - Rinnovo **single-flight**: una sola richiesta in volo, le altre aspettano.
+- **Tollera i rinnovi esterni**: prima di rinnovare, il broker rilegge il file se è
+  cambiato l'mtime (come `Registry`). Se un altro processo — es. `claude` lanciato sulla
+  VPS — ha già ruotato il token, il broker lo adotta invece di usare un refresh token
+  ormai invalidato. Quindi usare `claude` sulla VPS dopo il bootstrap è sicuro.
 
 ### Bring-up risolto (2026-11-13)
 

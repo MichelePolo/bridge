@@ -15,16 +15,32 @@ const STRIP_RESPONSE = new Set(['connection', 'keep-alive', 'transfer-encoding',
 
 const bearer = (h) => (typeof h === 'string' && h.startsWith('Bearer ') ? h.slice(7) : null);
 
-function readBody(req) {
+// Accumula il body con un tetto: oltre `maxBytes` rigetta (il resto viene scartato
+// da req.resume() nel chiamante), così un client con CAP valido non esaurisce la RAM.
+function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on('data', (c) => chunks.push(c));
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
+    let size = 0;
+    let done = false;
+    req.on('data', (c) => {
+      if (done) return; // già oltre il limite: scarta
+      size += c.length;
+      if (size > maxBytes) {
+        done = true;
+        const e = new Error('body troppo grande');
+        e.code = 'BODY_TOO_LARGE';
+        reject(e);
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => { if (!done) resolve(Buffer.concat(chunks)); });
+    req.on('error', (e) => { if (!done) { done = true; reject(e); } });
   });
 }
 
 function sendJson(res, status, obj) {
+  if (res.writableEnded || res.destroyed) return;
   const body = Buffer.from(JSON.stringify(obj));
   res.writeHead(status, { 'content-type': 'application/json', 'content-length': body.length });
   res.end(body);
@@ -46,7 +62,10 @@ export function createBroker({ config, credentials, registry }) {
     return out;
   }
 
-  function forward(req, res, body, accessToken, { allowRefresh, label }) {
+  // `abort` è un holder condiviso tra i tentativi: la chiusura del client distrugge
+  // la richiesta a monte CORRENTE (anche dopo un retry su 401).
+  function forward(req, res, body, accessToken, { allowRefresh, label, abort }) {
+    if (res.writableEnded || res.destroyed) return; // client già andato
     const upstreamReq = transport.request(
       {
         protocol: `${config.upstream.protocol}:`,
@@ -60,8 +79,8 @@ export function createBroker({ config, credentials, registry }) {
         if (up.statusCode === 401 && allowRefresh) {
           up.resume(); // scarta il corpo del 401
           credentials.forceRefresh()
-            .then((/* done */) => credentials.accessToken())
-            .then((fresh) => forward(req, res, body, fresh, { allowRefresh: false, label }))
+            .then(() => credentials.accessToken())
+            .then((fresh) => forward(req, res, body, fresh, { allowRefresh: false, label, abort }))
             .catch((err) => sendJson(res, 502, { error: `refresh fallito: ${err.message}` }));
           return;
         }
@@ -75,7 +94,9 @@ export function createBroker({ config, credentials, registry }) {
         up.pipe(res); // passthrough non bufferizzato: lo stream SSE arriva token-per-token
       },
     );
+    abort.upstream = upstreamReq; // registra la richiesta corrente per l'eventuale annullamento
     upstreamReq.on('error', (err) => {
+      if (res.writableEnded || res.destroyed) return; // client già chiuso: niente da rispondere
       if (!res.headersSent) sendJson(res, 502, { error: `upstream: ${err.message}` });
       else res.destroy(err);
     });
@@ -84,6 +105,13 @@ export function createBroker({ config, credentials, registry }) {
   }
 
   return http.createServer(async (req, res) => {
+    // Se il client molla (CTRL+C, stream SSE interrotto) annulliamo la richiesta a
+    // monte corrente: altrimenti la generazione prosegue e consuma quota Max.
+    const abort = { upstream: null };
+    res.on('close', () => {
+      if (!res.writableFinished && abort.upstream) abort.upstream.destroy();
+    });
+
     try {
       if (req.method === 'GET' && req.url === '/healthz') {
         return sendJson(res, 200, { ok: true });
@@ -99,9 +127,19 @@ export function createBroker({ config, credentials, registry }) {
         return sendJson(res, grant.status, { error: grant.reason });
       }
 
-      const body = await readBody(req);
+      let body;
+      try {
+        body = await readBody(req, config.maxBodyBytes);
+      } catch (err) {
+        if (err.code === 'BODY_TOO_LARGE') {
+          req.resume(); // scarta il resto senza accumularlo
+          return sendJson(res, 413, { error: 'body troppo grande' });
+        }
+        throw err;
+      }
+
       const accessToken = await credentials.accessToken();
-      forward(req, res, body, accessToken, { allowRefresh: true, label: grant.label });
+      forward(req, res, body, accessToken, { allowRefresh: true, label: grant.label, abort });
     } catch (err) {
       if (!res.headersSent) sendJson(res, 500, { error: err.message });
     }

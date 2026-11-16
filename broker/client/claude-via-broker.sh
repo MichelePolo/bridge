@@ -15,4 +15,9 @@ unset ANTHROPIC_API_KEY
 export ANTHROPIC_BASE_URL="$BRIDGE_URL"
 export ANTHROPIC_AUTH_TOKEN="$BRIDGE_CAP"
 
+# Il broker inoltra SOLO le chiamate API. Telemetria, error-reporting (sentry) e
+# auto-update di Claude Code uscirebbero DIRETTAMENTE dal PC verso Anthropic: li
+# spegniamo, così sulla rete resta solo il traffico verso il tuo broker.
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+
 exec claude "$@"
