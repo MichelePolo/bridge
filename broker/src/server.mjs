@@ -2,6 +2,7 @@
 // risposta, e su 401 rinnova il token e riprova una volta.
 import http from 'node:http';
 import https from 'node:https';
+import { createWriteStream } from 'node:fs';
 import { authorizeCapability } from './capability.mjs';
 
 // Header hop-by-hop + quelli che ricalcoliamo o sostituiamo noi: non vanno a monte.
@@ -50,6 +51,16 @@ export function createBroker({ config, credentials, registry }) {
   const transport = config.upstream.protocol === 'http' ? http : https;
   const pathOnly = (url) => { const i = url.indexOf('?'); return i === -1 ? url : url.slice(0, i); };
 
+  // Audit: su console (→ journald) e, se configurato, anche su file leggibile da
+  // `bridge` con `tail -f` (così si segue il log senza permessi di journald).
+  const auditStream = config.auditLogPath ? createWriteStream(config.auditLogPath, { flags: 'a', mode: 0o600 }) : null;
+  auditStream?.on('error', (e) => console.error('audit log non scrivibile, resto su console:', e.message));
+  const audit = (line) => {
+    const stamped = `${new Date().toISOString()} ${line}`;
+    console.log(stamped);
+    if (auditStream) auditStream.write(stamped + '\n');
+  };
+
   function buildHeaders(clientHeaders, accessToken, bodyLen) {
     const out = {};
     for (const [k, v] of Object.entries(clientHeaders)) {
@@ -85,7 +96,7 @@ export function createBroker({ config, credentials, registry }) {
           return;
         }
         // Audit: QUALE CAP (etichetta) ha fatto cosa, e con quale esito a monte.
-        console.log('[broker] CAP %j %s %s -> %d', label, req.method, pathOnly(req.url), up.statusCode);
+        audit(`[broker] CAP ${JSON.stringify(label)} ${req.method} ${pathOnly(req.url)} -> ${up.statusCode}`);
         const headers = {};
         for (const [k, v] of Object.entries(up.headers)) {
           if (!STRIP_RESPONSE.has(k.toLowerCase())) headers[k] = v;
@@ -104,7 +115,7 @@ export function createBroker({ config, credentials, registry }) {
     upstreamReq.end();
   }
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     // Se il client molla (CTRL+C, stream SSE interrotto) annulliamo la richiesta a
     // monte corrente: altrimenti la generazione prosegue e consuma quota Max.
     const abort = { upstream: null };
@@ -123,7 +134,7 @@ export function createBroker({ config, credentials, registry }) {
         path: req.url,
       });
       if (!grant.ok) {
-        if (grant.label) console.log('[broker] CAP %j negato: %s', grant.label, grant.reason);
+        if (grant.label) audit(`[broker] CAP ${JSON.stringify(grant.label)} negato: ${grant.reason}`);
         return sendJson(res, grant.status, { error: grant.reason });
       }
 
@@ -144,4 +155,7 @@ export function createBroker({ config, credentials, registry }) {
       if (!res.headersSent) sendJson(res, 500, { error: err.message });
     }
   });
+
+  if (auditStream) server.on('close', () => auditStream.end());
+  return server;
 }

@@ -50,6 +50,7 @@ ssh bridge@80.211.58.213 'node /opt/bridge-broker/src/cap-admin.mjs add --label 
 ```bash
 node /opt/bridge-broker/src/cap-admin.mjs list|add|revoke   # gestione CAP
 sudo systemctl restart bridge-broker                        # riavvio
+tail -f ~/.bridge/audit.log                                 # segui l'audit (no root)
 ```
 Aggiornare il codice dal PsC Linux: `broker/deploy/deploy-broker.sh bridge@80.211.58.213`.
 

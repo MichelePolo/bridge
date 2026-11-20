@@ -109,21 +109,22 @@ setx BRIDGE_CAP "cap_...(il tuo)"
 
 ## 4. Verifica che passi davvero dal broker
 
-Da un'altra finestra (o da Linux), **segui** il log del broker mentre usi Claude:
+Da un'altra finestra (o da Linux), **segui** l'audit del broker mentre usi Claude:
 ```bash
-ssh bridge@80.211.58.213 'journalctl -u bridge-broker -f'
+ssh bridge@80.211.58.213 'tail -f ~/.bridge/audit.log'
 ```
 Dovresti vedere scorrere righe tipo:
 ```
-[broker] CAP "laptop-windows" POST /v1/messages -> 200
+2026-11-20T20:44:58.171Z [broker] CAP "laptop-windows" POST /v1/messages -> 200
 ```
 Significa: la richiesta è arrivata al broker, che ha scambiato il CAP con l'OAuth e
 inoltrato ad Anthropic.
 
-> `journalctl` richiede che l'utente `bridge` sia nel gruppo `systemd-journal` (i
-> provisioning nuovi lo fanno già). Se risponde "no entries", abilitalo una volta da
-> **root** (console web Aruba): `usermod -aG systemd-journal bridge`, poi ri-accedi.
-> In alternativa, per un colpo d'occhio: `ssh bridge@… 'sudo systemctl status bridge-broker'`.
+> Il broker scrive l'audit sia su journald sia su `~/.bridge/audit.log`, leggibile da
+> `bridge` **senza privilegi** (per questo `tail -f` basta, niente console Aruba). Il
+> file cresce di una riga per richiesta: per svuotarlo, `: > ~/.bridge/audit.log`.
+> Alternative: `journalctl -u bridge-broker -f` (se `bridge` è in `systemd-journal`),
+> o `sudo systemctl status bridge-broker` per un colpo d'occhio.
 
 > **Cosa passa dal broker (e cosa no).** Con `ANTHROPIC_BASE_URL` il broker inoltra
 > **solo le chiamate API** (`/v1/...`). Telemetria, error-reporting (sentry) e

@@ -11,6 +11,9 @@ function parseJsonEnv(v, where) {
   catch { throw new Error(`${where}: JSON non valido`); }
 }
 
+// Registro dei CAP (mappa hash->policy). Lo si popola con cap-admin.
+const capRegistryPath = env.BRIDGE_CAP_REGISTRY || path.join(os.homedir(), '.bridge', 'caps.json');
+
 export const config = {
   host: env.BRIDGE_HOST ?? '127.0.0.1',
   port: int(env.BRIDGE_PORT, 8787),
@@ -18,9 +21,11 @@ export const config = {
   credentialsPath:
     env.BRIDGE_CREDENTIALS_PATH ?? path.join(os.homedir(), '.claude', '.credentials.json'),
 
-  // Registro dei CAP (mappa hash->policy). Lo si popola con cap-admin.
-  capRegistryPath:
-    env.BRIDGE_CAP_REGISTRY ?? path.join(os.homedir(), '.bridge', 'caps.json'),
+  capRegistryPath,
+
+  // Audit su file (oltre a journald): sta accanto al registro, in una cartella che il
+  // servizio può già scrivere, così si segue con `tail -f` senza root. `/dev/null` lo spegne.
+  auditLogPath: env.BRIDGE_AUDIT_LOG || path.join(path.dirname(capRegistryPath), 'audit.log'),
 
   tokenSkewMs: int(env.BRIDGE_TOKEN_SKEW_MS, 60_000),
 

@@ -274,3 +274,20 @@ test('rinnovo esterno del file → il broker lo rilegge, nessun refresh di rete'
     assert.equal(h.oa.calls(), 0, 'nessun refresh di rete: ha adottato quello esterno');
   } finally { h.close(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('audit su file: la richiesta compare in audit.log', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'broker-'));
+  const auditPath = path.join(dir, 'audit.log');
+  const reg = memRegistry({ [hashCap('cap_FULL')]: { label: 'laptop', scope: 'full' } });
+  const h = await harness(dir, { creds: FRESH(), registry: reg, configTweak: (c) => { c.auditLogPath = auditPath; } });
+  try {
+    assert.equal((await call(h.port, { token: 'cap_FULL' })).status, 200);
+    // il write su stream è bufferizzato: aspetta che la riga compaia su disco
+    let content = '';
+    for (let i = 0; i < 50 && !/laptop/.test(content); i++) {
+      content = await readFile(auditPath, 'utf8').catch(() => '');
+      if (!/laptop/.test(content)) await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.match(content, /\[broker\] CAP "laptop" POST \/v1\/messages -> 200/);
+  } finally { h.close(); await rm(dir, { recursive: true, force: true }); }
+});
