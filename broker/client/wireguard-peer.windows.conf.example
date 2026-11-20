@@ -1,0 +1,15 @@
+# Tunnel WireGuard per Windows — da incollare nel tunnel "bridge".
+# WireGuard (Windows) > Aggiungi tunnel vuoto (nome: bridge). L'app genera la riga
+# [Interface] + PrivateKey. Lascia quella e completa con le righe qui sotto.
+# I valori <...> li stampa add-wireguard.sh quando lo esegui sulla VPS.
+
+[Interface]
+# PrivateKey = ...   (già generata dall'app WireGuard — NON toccarla)
+Address = 10.66.0.2/32, fd66:66::2/128
+DNS = 1.1.1.1
+
+[Peer]
+PublicKey = <SERVER_PUBLIC_KEY stampata da add-wireguard.sh>
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = 80.211.58.213:443
+PersistentKeepalive = 25

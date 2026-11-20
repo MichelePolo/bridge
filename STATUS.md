@@ -60,5 +60,8 @@ Aggiornare il codice dal PsC Linux: `broker/deploy/deploy-broker.sh bridge@80.21
   client `9d1c250a-e61b-44d9-88ed-5944d1962f5e`, corpo JSON. Costanti pubbliche del
   client Claude Code (anche default in `broker/src/config.mjs`). Il broker rinnova da
   solo alla scadenza dell'access token (~ogni 7h) e ri-persiste i token ruotati.
-- **Tunnel WireGuard** (`server/`, `scripts/`, `windows/`): strada alternativa,
-  non necessaria con il broker; la VPS attuale non ha il server WireGuard.
+- **Tunnel WireGuard** — opzione aggiuntiva che coesiste col broker (broker `443/tcp`,
+  WireGuard `443/udp`). Script pronto: `broker/deploy/add-wireguard.sh` (già copiato in
+  `/home/bridge/` sulla VPS); attivazione = **una** esecuzione come root dalla console
+  Aruba. Runbook in `broker/DEPLOY-ARUBA.md`. (I file `server/`, `scripts/` restano il
+  design per una VPS dedicata-tunnel via cloud-init.)

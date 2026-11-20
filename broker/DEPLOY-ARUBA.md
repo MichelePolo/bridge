@@ -125,3 +125,31 @@ node /opt/bridge-broker/src/cap-admin.mjs list
 node /opt/bridge-broker/src/cap-admin.mjs revoke --label laptop-ufficio
 broker/deploy/deploy-broker.sh bridge@IP_VPS      # per aggiornare il codice
 ```
+
+## (Opzionale) Tunnel WireGuard, in coesistenza col broker
+
+Il tunnel instrada **tutto** il traffico del PC dalla VPS: sulla rete non si vede
+nemmeno `broker.womy.tech`. Coesiste col broker — broker su `443/tcp`, WireGuard su
+`443/udp` (liberata disattivando HTTP/3 di Caddy). Usali a scelta: tunnel acceso =
+massima privacy di rete; tunnel spento = broker.
+
+Richiede **una** azione da root (installare WireGuard tocca kernel e firewall): è
+l'unico passo dalla console web Aruba. Dopo, tutto da Windows.
+
+1. **Windows** — WireGuard → *Aggiungi tunnel vuoto* (nome `bridge`) → copia la **chiave
+   pubblica** mostrata in alto.
+2. Metti quella chiave in **`/home/bridge/wg-client.pub`** sulla VPS (via SSH), oppure
+   passala all'assistente che la mette lì.
+3. **Console web Aruba**, login `root`, una volta:
+   ```
+   bash /home/bridge/add-wireguard.sh
+   ```
+   Stampa la **server public key** e il blocco `[Peer]` già pronto.
+4. **Windows** — nel tunnel `bridge`, sotto la riga `PrivateKey`, incolla `Address`,
+   `DNS` e il blocco `[Peer]` (vedi [`broker/client/wireguard-peer.windows.conf.example`](../client/wireguard-peer.windows.conf.example)),
+   con `Endpoint = <IP_VPS>:443`. Tieni il **kill switch** (compare con `AllowedIPs = 0.0.0.0/0, ::/0`).
+5. **Attiva** il tunnel. Per lanciare Claude solo a tunnel attivo usa
+   `windows/claude-bridge.ps1`; a tunnel spento usi il wrapper del broker.
+
+Aggiungere altri dispositivi in futuro = ripetere i passi 1-3 con la loro chiave (e
+un IP `10.66.0.x` diverso nel peer).
