@@ -97,6 +97,21 @@ export function createBroker({ config, credentials, registry }) {
         }
         // Audit: QUALE CAP (etichetta) ha fatto cosa, e con quale esito a monte.
         audit(`[broker] CAP ${JSON.stringify(label)} ${req.method} ${pathOnly(req.url)} -> ${up.statusCode}`);
+
+        // Diagnostica di fine-stream: durata + byte, così uno stallo (header ricevuti,
+        // poi silenzio) si distingue da uno stream completato o interrotto.
+        const t0 = Date.now();
+        let bytes = 0;
+        let logged = false;
+        const finish = (how) => {
+          if (logged) return;
+          logged = true;
+          audit(`[broker] fine CAP ${JSON.stringify(label)} ${pathOnly(req.url)} ${how} ${bytes}B ${Date.now() - t0}ms`);
+        };
+        up.on('data', (c) => { bytes += c.length; });
+        res.on('close', () => finish(res.writableFinished ? 'ok' : 'interrotto'));
+        up.on('error', (e) => finish(`errore:${e.code || e.message}`));
+
         const headers = {};
         for (const [k, v] of Object.entries(up.headers)) {
           if (!STRIP_RESPONSE.has(k.toLowerCase())) headers[k] = v;
@@ -106,6 +121,9 @@ export function createBroker({ config, credentials, registry }) {
       },
     );
     abort.upstream = upstreamReq; // registra la richiesta corrente per l'eventuale annullamento
+    // Keepalive TCP: se la connessione verso Anthropic cade in silenzio, la rileviamo
+    // in ~30s invece di restare appesi fino al watchdog del client.
+    upstreamReq.on('socket', (s) => s.setKeepAlive(true, 30_000));
     upstreamReq.on('error', (err) => {
       if (res.writableEnded || res.destroyed) return; // client già chiuso: niente da rispondere
       if (!res.headersSent) sendJson(res, 502, { error: `upstream: ${err.message}` });

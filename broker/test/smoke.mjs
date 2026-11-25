@@ -282,12 +282,13 @@ test('audit su file: la richiesta compare in audit.log', async () => {
   const h = await harness(dir, { creds: FRESH(), registry: reg, configTweak: (c) => { c.auditLogPath = auditPath; } });
   try {
     assert.equal((await call(h.port, { token: 'cap_FULL' })).status, 200);
-    // il write su stream è bufferizzato: aspetta che la riga compaia su disco
+    // il write su stream è bufferizzato: aspetta la riga di FINE (arriva dopo lo start)
     let content = '';
-    for (let i = 0; i < 50 && !/laptop/.test(content); i++) {
+    for (let i = 0; i < 50 && !/fine CAP "laptop"/.test(content); i++) {
       content = await readFile(auditPath, 'utf8').catch(() => '');
-      if (!/laptop/.test(content)) await new Promise((r) => setTimeout(r, 20));
+      if (!/fine CAP "laptop"/.test(content)) await new Promise((r) => setTimeout(r, 20));
     }
     assert.match(content, /\[broker\] CAP "laptop" POST \/v1\/messages -> 200/);
+    assert.match(content, /\[broker\] fine CAP "laptop" \/v1\/messages ok \d+B \d+ms/);
   } finally { h.close(); await rm(dir, { recursive: true, force: true }); }
 });
