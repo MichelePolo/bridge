@@ -1,5 +1,11 @@
 # bridge
 
+> ⚠️ **Uso personale / educativo.** Instrada il *proprio* abbonamento Claude attraverso
+> un endpoint personale. Riusare il token OAuth di un abbonamento (Max/Pro) come backend
+> può violare i Termini di Servizio del provider (licenziato per uso interattivo): il
+> provider può limitare o revocare l'accesso. Usalo solo col tuo account e a tuo rischio.
+> Gli esempi usano segnaposto (`<IP_VPS>`, `broker.example.com`): sostituiscili coi tuoi.
+
 > **Due approcci, non confonderli.** Questo README descrive il **tunnel WireGuard**
 > (instrada *tutto* il traffico a livello di rete). Il progetto usa in produzione il
 > **broker** (cartella [`broker/`](broker/)): più leggero, ma inoltra **solo le chiamate

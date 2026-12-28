@@ -1,7 +1,7 @@
 # Lunedì su Windows — guida passo per passo
 
 Obiettivo: far girare **Claude Code sul PC Windows facendolo passare dal tuo broker**
-(`https://broker.womy.tech`). Sul PC non vive la credenziale del piano Max: solo il
+(`https://broker.example.com`). Sul PC non vive la credenziale del piano Max: solo il
 **CAP** `laptop-windows`, un permesso verso casa tua, revocabile.
 
 > Il **tunnel non serve** per questo. Il broker è la soluzione completa. Una sezione
@@ -12,7 +12,7 @@ Obiettivo: far girare **Claude Code sul PC Windows facendolo passare dal tuo bro
 
 - Il **CAP** `laptop-windows` (il `cap_…` che hai salvato). Se non lo trovi → vedi
   "Rigenerare il CAP" in fondo.
-- Accesso SSH alla VPS: `ssh bridge@80.211.58.213` con la tua chiave (`id_ed25519`).
+- Accesso SSH alla VPS: `ssh bridge@<IP_VPS>` con la tua chiave (`id_ed25519`).
 - Questo repo: `https://github.com/MichelePolo/bridge` (privato).
 
 ---
@@ -61,7 +61,7 @@ cd bridge
 
 ### 3a. Imposta le variabili (sessione corrente)
 ```powershell
-$env:BRIDGE_URL = "https://broker.womy.tech"
+$env:BRIDGE_URL = "https://broker.example.com"
 $env:BRIDGE_CAP = "cap_...(incolla qui il tuo laptop-windows)"
 ```
 
@@ -87,7 +87,7 @@ Dentro Claude Code, fai una domanda qualsiasi. Dovrebbe rispondere normalmente.
 Una volta sola, salvi il CAP in un file cifrato:
 ```powershell
 Read-Host "CAP" -AsSecureString | Export-Clixml $HOME\.bridge-cap.xml
-setx BRIDGE_URL "https://broker.womy.tech"
+setx BRIDGE_URL "https://broker.example.com"
 setx BRIDGE_CAP_FILE "$HOME\.bridge-cap.xml"
 ```
 Il wrapper legge il CAP dal file cifrato (`BRIDGE_CAP_FILE`) se `BRIDGE_CAP` non è
@@ -101,7 +101,7 @@ cd ~\Documents\bridge
 chiaro nel registro utente. Accettabile perché il CAP è revocabile, ma preferisci la
 via DPAPI sopra.
 ```powershell
-setx BRIDGE_URL "https://broker.womy.tech"
+setx BRIDGE_URL "https://broker.example.com"
 setx BRIDGE_CAP "cap_...(il tuo)"
 ```
 
@@ -111,7 +111,7 @@ setx BRIDGE_CAP "cap_...(il tuo)"
 
 Da un'altra finestra (o da Linux), **segui** l'audit del broker mentre usi Claude:
 ```bash
-ssh bridge@80.211.58.213 'tail -f ~/.bridge/audit.log'
+ssh bridge@<IP_VPS> 'tail -f ~/.bridge/audit.log'
 ```
 Dovresti vedere scorrere righe tipo:
 ```
@@ -130,7 +130,7 @@ inoltrato ad Anthropic.
 > **solo le chiamate API** (`/v1/...`). Telemetria, error-reporting (sentry) e
 > auto-update di Claude Code uscirebbero *diritti* dal PC verso Anthropic — per questo
 > il wrapper imposta `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, così sulla rete
-> resta davvero solo il traffico verso `broker.womy.tech`. (Il tunnel WireGuard, se un
+> resta davvero solo il traffico verso `broker.example.com`. (Il tunnel WireGuard, se un
 > giorno lo userai, instrada *tutto* a livello di rete e rende la cosa automatica.)
 
 ---
@@ -143,7 +143,7 @@ inoltrato ad Anthropic.
 | "imposta BRIDGE_URL/BRIDGE_CAP" | le variabili non sono nella sessione: rifai 3a (o usa `setx` + nuova finestra) |
 | 401/403 dal broker | CAP errato o revocato → rigeneralo (sotto) |
 | 502 dal broker | il servizio broker è giù → `ssh bridge@… 'sudo systemctl restart bridge-broker'` |
-| errore certificato TLS | il dominio deve essere `https://broker.womy.tech` (non l'IP) |
+| errore certificato TLS | il dominio deve essere `https://broker.example.com` (non l'IP) |
 | `node`/`claude` non trovati | chiudi e riapri PowerShell dopo l'installazione |
 
 ---
@@ -152,7 +152,7 @@ inoltrato ad Anthropic.
 
 Sulla VPS:
 ```bash
-ssh bridge@80.211.58.213
+ssh bridge@<IP_VPS>
 node /opt/bridge-broker/src/cap-admin.mjs revoke --label laptop-windows   # revoca il vecchio
 node /opt/bridge-broker/src/cap-admin.mjs add --label laptop-windows --scope full --days 90
 #   → stampa UNA volta il nuovo cap_…  → usalo al punto 3a

@@ -8,15 +8,15 @@ token-capability. Dettagli: [`broker/DESIGN.md`](broker/DESIGN.md).
 
 | Componente | Stato |
 |---|---|
-| VPS | Aruba VPS-H.1-1, Ubuntu 24.04, IT1 — IP `80.211.58.213` |
-| Endpoint | **https://broker.womy.tech** (Caddy + Let's Encrypt, valido) |
+| VPS | Aruba VPS-H.1-1, Ubuntu 24.04, IT1 — IP `<IP_VPS>` |
+| Endpoint | **https://broker.example.com** (Caddy + Let's Encrypt, valido) |
 | Broker | servizio `bridge-broker` attivo; `/healthz` → 200 |
 | Login Max | fatto sulla VPS (credenziali in `/home/bridge/.claude/.credentials.json`) |
 | CAP attivo | `laptop-windows` (scope full, scade 2027-02-11) |
 | Prova reale | `claude -p` via broker → risposta OK |
 | Refresh token | ✓ automatico (`platform.claude.com/v1/oauth/token`, client `9d1c250a…`, JSON) |
 
-Accesso VPS: `ssh bridge@80.211.58.213` (solo chiave; root e password disattivati).
+Accesso VPS: `ssh bridge@<IP_VPS>` (solo chiave; root e password disattivati).
 
 ## Lunedì — configurare il PC Windows
 
@@ -30,19 +30,19 @@ configurazione, script, troubleshooting, tunnel). In sintesi:
 2. **Clona questo repo** e posizionati nella cartella.
 3. **Imposta le variabili e lancia il wrapper** (il CAP `laptop-windows` lo hai salvato tu):
    ```powershell
-   $env:BRIDGE_URL = "https://broker.womy.tech"
+   $env:BRIDGE_URL = "https://broker.example.com"
    $env:BRIDGE_CAP = "cap_...(laptop-windows)"
    .\broker\client\claude-via-broker.ps1
    ```
    Con dominio reale + Let's Encrypt **non** serve `NODE_EXTRA_CA_CERTS`.
 4. Verifica dalla VPS che le richieste passino dal broker:
    ```bash
-   ssh bridge@80.211.58.213 'sudo systemctl status bridge-broker'
+   ssh bridge@<IP_VPS> 'sudo systemctl status bridge-broker'
    ```
 
 Se il CAP fosse smarrito, rigenerane uno sulla VPS:
 ```bash
-ssh bridge@80.211.58.213 'node /opt/bridge-broker/src/cap-admin.mjs add --label laptop-windows --scope full --days 90'
+ssh bridge@<IP_VPS> 'node /opt/bridge-broker/src/cap-admin.mjs add --label laptop-windows --scope full --days 90'
 ```
 
 ## Gestione broker (sulla VPS)
@@ -52,7 +52,7 @@ node /opt/bridge-broker/src/cap-admin.mjs list|add|revoke   # gestione CAP
 sudo systemctl restart bridge-broker                        # riavvio
 tail -f ~/.bridge/audit.log                                 # segui l'audit (no root)
 ```
-Aggiornare il codice dal PsC Linux: `broker/deploy/deploy-broker.sh bridge@80.211.58.213`.
+Aggiornare il codice dal PsC Linux: `broker/deploy/deploy-broker.sh bridge@<IP_VPS>`.
 
 ## Note
 

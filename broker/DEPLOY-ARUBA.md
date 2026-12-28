@@ -129,7 +129,7 @@ broker/deploy/deploy-broker.sh bridge@IP_VPS      # per aggiornare il codice
 ## (Opzionale) Tunnel WireGuard, in coesistenza col broker
 
 Il tunnel instrada **tutto** il traffico del PC dalla VPS: sulla rete non si vede
-nemmeno `broker.womy.tech`. Coesiste col broker — broker su `443/tcp`, WireGuard su
+nemmeno `broker.example.com`. Coesiste col broker — broker su `443/tcp`, WireGuard su
 `443/udp` (liberata disattivando HTTP/3 di Caddy). Usali a scelta: tunnel acceso =
 massima privacy di rete; tunnel spento = broker.
 
